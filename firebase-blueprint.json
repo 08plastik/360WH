@@ -1,0 +1,431 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and role assignment record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "site_admin", "warehouse_pic", "operational_user", "sales_user", "management", "customer_viewer"] },
+        "assignedSiteIds": { "type": "array", "description": "Bounded list of site IDs (max 50)" },
+        "assignedCustomerId": { "type": "string", "maxLength": 128 },
+        "language": { "type": "string", "enum": ["en", "id"] },
+        "deletedDocKeys": { "type": "array", "description": "Bounded list of deleted document keys (max 500) to prevent seed resurrection" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Admin-managed team member access & role record for multi-email real-time collaboration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "site_admin", "warehouse_pic", "operational_user", "sales_user", "management", "customer_viewer"] },
+        "assignedSiteIds": { "type": "array", "description": "Bounded list of site IDs (max 50)" },
+        "assignedCustomerId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized internal staff emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "displayName", "role", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Warehouse logistics site / campus",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "picName": { "type": "string", "maxLength": 120 },
+        "picEmail": { "type": "string", "maxLength": 254 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Warehouse": {
+      "title": "Warehouse",
+      "description": "Warehouse facility within a site",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "picName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "siteId", "code", "name", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Building": {
+      "title": "Building",
+      "description": "Physical building inside a warehouse",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "roofHeight": { "type": "number" },
+        "wallThickness": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "siteId", "warehouseId", "code", "name", "roofHeight", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Floor": {
+      "title": "Floor",
+      "description": "Floor level with polygon boundary in real-world meters",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buildingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "level": { "type": "integer" },
+        "elevation": { "type": "number" },
+        "height": { "type": "number" },
+        "floorType": { "type": "string", "enum": ["ground", "mezzanine", "upper", "basement", "custom"] },
+        "boundary": { "type": "array" },
+        "boundaryLocked": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "siteId", "warehouseId", "buildingId", "name", "level", "elevation", "height", "floorType", "boundary", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LayoutObject": {
+      "title": "LayoutObject",
+      "description": "2D/3D warehouse layout object stored in real-world meter coordinates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buildingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "floorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "objectType": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "length": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "rotation": { "type": "number" },
+        "geometryType": { "type": "string", "enum": ["rectangle", "polygon", "circle", "line", "path"] },
+        "polygonPoints": { "type": "array" },
+        "status": { "type": "string", "enum": ["available", "occupied", "reserved", "operational", "blocked", "restricted"] },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "locked": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "properties": { "type": "object" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "siteId", "warehouseId", "buildingId", "floorId", "objectType", "name", "x", "y", "z", "length", "width", "height", "rotation", "geometryType", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LayoutVersion": {
+      "title": "LayoutVersion",
+      "description": "Published or draft layout version metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "floorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionNumber": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "objectCount": { "type": "integer" },
+        "grossArea": { "type": "number" },
+        "netUsableArea": { "type": "number" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "siteId", "warehouseId", "floorId", "versionNumber", "label", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LayoutSimulation": {
+      "title": "LayoutSimulation",
+      "description": "Isolated project layout sandbox cloned from a live floor without affecting actual operations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buildingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "floorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "prospectName": { "type": "string", "maxLength": 120 },
+        "targetPeriod": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "presented", "ready_to_apply", "applied", "archived"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "linkedOpportunityId": { "type": "string", "maxLength": 128 },
+        "linkedCustomerId": { "type": "string", "maxLength": 128 },
+        "simulatedBoundary": { "type": "array" },
+        "simulatedObjects": { "type": "array" },
+        "baselineNetUsableArea": { "type": "number" },
+        "baselineTotalPP": { "type": "integer" },
+        "baselineAvailableSqm": { "type": "number" },
+        "baselineAvailablePP": { "type": "integer" },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "appliedAt": { "type": "string", "maxLength": 64 },
+        "appliedBy": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "siteId",
+        "warehouseId",
+        "buildingId",
+        "floorId",
+        "name",
+        "status",
+        "simulatedBoundary",
+        "simulatedObjects",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Commercial warehouse customer master",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "businessType": { "type": "string", "maxLength": 80 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "picName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "prospect", "inactive"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Allocation": {
+      "title": "Allocation",
+      "description": "Customer space allocation and billing configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "maxLength": 120 },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buildingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "floorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneName": { "type": "string", "maxLength": 80 },
+        "storageType": { "type": "string", "maxLength": 48 },
+        "billingMethod": { "type": "string", "enum": ["PP", "m2", "m3", "fixed", "combination", "tiered", "custom"] },
+        "contractRate": { "type": "number" },
+        "billingPeriod": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
+        "contractedCapacity": { "type": "number" },
+        "actualCapacity": { "type": "number" },
+        "reservedCapacity": { "type": "number" },
+        "effectiveHeight": { "type": "number" },
+        "polygonPoints": { "type": "array" },
+        "status": { "type": "string", "enum": ["proposed", "reserved", "active", "completed"] },
+        "sourceObjectId": { "type": "string", "maxLength": 128 },
+        "fixedBilling": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "projectName", "siteId", "warehouseId", "floorId", "storageType", "billingMethod", "contractRate", "contractedCapacity", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "SalesOpportunity": {
+      "title": "SalesOpportunity",
+      "description": "Commercial sales pipeline opportunity",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prospectName": { "type": "string", "maxLength": 120 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storageType": { "type": "string", "maxLength": 48 },
+        "proposedCapacity": { "type": "number" },
+        "billingMethod": { "type": "string", "enum": ["PP", "m2", "m3", "fixed", "combination"] },
+        "estimatedRate": { "type": "number" },
+        "estimatedMonthlyRevenue": { "type": "number" },
+        "stage": { "type": "string", "enum": ["lead", "prospecting", "proposal", "negotiation", "reserved", "won", "lost"] },
+        "salesPic": { "type": "string", "maxLength": 120 },
+        "targetStart": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "prospectName", "siteId", "warehouseId", "storageType", "proposedCapacity", "billingMethod", "estimatedRate", "stage", "ownerId", "createdAt", "updatedAt"]
+    },
+    "KaizenProject": {
+      "title": "KaizenProject",
+      "description": "Kaizen continuous space optimization initiative",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "problem": { "type": "string", "maxLength": 600 },
+        "improvement": { "type": "string", "maxLength": 600 },
+        "capacityImpactPP": { "type": "number" },
+        "areaImpactSqm": { "type": "number" },
+        "revenueImpactMonthly": { "type": "number" },
+        "picName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["proposed", "in_progress", "implemented", "verified"] },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "siteId", "warehouseId", "title", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "CustomerPresentation": {
+      "title": "CustomerPresentation",
+      "description": "Approved customer-facing presentation snapshot",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewerEmail": { "type": "string", "maxLength": 254 },
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "floorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "approved": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "customerId", "siteId", "warehouseId", "floorId", "approved", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and layout audit log entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "warehouseId": { "type": "string", "maxLength": 128 },
+        "floorId": { "type": "string", "maxLength": 128 },
+        "entityType": { "type": "string", "maxLength": 48 },
+        "action": { "type": "string", "maxLength": 48 },
+        "previousSummary": { "type": "string", "maxLength": 400 },
+        "newSummary": { "type": "string", "maxLength": 400 },
+        "remarks": { "type": "string", "maxLength": 400 },
+        "memberEmails": { "type": "array", "description": "Bounded list of authorized team emails (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "entityType", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and RBAC role assignments"
+    },
+    "/workspaceMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Admin-managed team access directory enabling multi-email real-time sync"
+    },
+    "/sites/{siteId}": {
+      "schema": { "$ref": "#/entities/Site" },
+      "description": "Warehouse campus sites"
+    },
+    "/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/Warehouse" },
+      "description": "Warehouses belonging to sites"
+    },
+    "/buildings/{buildingId}": {
+      "schema": { "$ref": "#/entities/Building" },
+      "description": "Buildings inside warehouses"
+    },
+    "/floors/{floorId}": {
+      "schema": { "$ref": "#/entities/Floor" },
+      "description": "Floor levels and building boundaries"
+    },
+    "/layoutObjects/{objectId}": {
+      "schema": { "$ref": "#/entities/LayoutObject" },
+      "description": "Interactive 2D/3D layout objects"
+    },
+    "/layoutVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/LayoutVersion" },
+      "description": "Versioned layout snapshots"
+    },
+    "/layoutSimulations/{simulationId}": {
+      "schema": { "$ref": "#/entities/LayoutSimulation" },
+      "description": "Isolated project layout sandboxes that can be previewed in 2D/3D and promoted to live"
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer master records"
+    },
+    "/allocations/{allocationId}": {
+      "schema": { "$ref": "#/entities/Allocation" },
+      "description": "Customer space allocations and billing configs"
+    },
+    "/salesOpportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/SalesOpportunity" },
+      "description": "Sales pipeline opportunities"
+    },
+    "/kaizenProjects/{kaizenId}": {
+      "schema": { "$ref": "#/entities/KaizenProject" },
+      "description": "Kaizen continuous improvement projects"
+    },
+    "/presentations/{presentationId}": {
+      "schema": { "$ref": "#/entities/CustomerPresentation" },
+      "description": "Approved customer presentations"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable change audit log"
+    }
+  }
+}

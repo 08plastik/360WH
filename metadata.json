@@ -1,0 +1,6 @@
+{
+  "name": "WH SPACE 360",
+  "description": "Visualize Space. Optimize Operations. Unlock Revenue. Multi-site warehouse space management, SketchUp-inspired 2D layout engineering, accurate polygon area & capacity planning, commercial allocation, and synchronized 3D visualization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

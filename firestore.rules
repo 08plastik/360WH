@@ -1,0 +1,777 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && authEmailLower() == '08plastik@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['super_admin', 'site_admin'] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isInternalStaff() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
+          'super_admin', 'site_admin', 'warehouse_pic', 'operational_user', 'sales_user', 'management'
+        ] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidSiteMemberList(listVal) {
+      return listVal is list && listVal.size() <= 50 && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 128));
+    }
+
+    function isValidEmailList(listVal) {
+      return listVal is list && listVal.size() <= 50 && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 3 && listVal[0].size() <= 254));
+    }
+
+    function isValidDeletedDocKeyList(listVal) {
+      return listVal is list && listVal.size() <= 500 && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 160));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'assignedSiteIds', 'assignedCustomerId', 'language', 'deletedDocKeys', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.email, 254)
+        && isNonEmptyString(data.displayName, 120)
+        && data.role in ['super_admin', 'site_admin', 'warehouse_pic', 'operational_user', 'sales_user', 'management', 'customer_viewer']
+        && data.status in ['active', 'inactive']
+        && (!data.keys().hasAny(['assignedSiteIds']) || isValidSiteMemberList(data.assignedSiteIds))
+        && (!data.keys().hasAny(['assignedCustomerId']) || isOptionalString(data.assignedCustomerId, 128))
+        && (!data.keys().hasAny(['language']) || data.language in ['en', 'id'])
+        && (!data.keys().hasAny(['deletedDocKeys']) || isValidDeletedDocKeyList(data.deletedDocKeys))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'assignedSiteIds', 'assignedCustomerId', 'status', 'ownerId', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.email, 254)
+        && isNonEmptyString(data.displayName, 120)
+        && data.role in ['super_admin', 'site_admin', 'warehouse_pic', 'operational_user', 'sales_user', 'management', 'customer_viewer']
+        && (!data.keys().hasAny(['assignedSiteIds']) || isValidSiteMemberList(data.assignedSiteIds))
+        && (!data.keys().hasAny(['assignedCustomerId']) || isOptionalString(data.assignedCustomerId, 128))
+        && data.status in ['active', 'inactive']
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSite(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'region', 'address', 'picName', 'picEmail', 'status', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.code) && data.code.size() <= 24
+        && isNonEmptyString(data.name, 120)
+        && (!data.keys().hasAny(['region']) || isOptionalString(data.region, 80))
+        && (!data.keys().hasAny(['address']) || isOptionalString(data.address, 300))
+        && (!data.keys().hasAny(['picName']) || isOptionalString(data.picName, 120))
+        && (!data.keys().hasAny(['picEmail']) || isOptionalString(data.picEmail, 254))
+        && data.status in ['active', 'inactive']
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarehouse(data) {
+      return data.keys().hasAll(['id', 'siteId', 'code', 'name', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'siteId', 'code', 'name', 'picName', 'status', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.siteId)
+        && isValidId(data.code) && data.code.size() <= 32
+        && isNonEmptyString(data.name, 120)
+        && (!data.keys().hasAny(['picName']) || isOptionalString(data.picName, 120))
+        && data.status in ['active', 'inactive']
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBuilding(data) {
+      return data.keys().hasAll(['id', 'siteId', 'warehouseId', 'code', 'name', 'roofHeight', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'siteId', 'warehouseId', 'code', 'name', 'roofHeight', 'wallThickness', 'status', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isValidId(data.code) && data.code.size() <= 32
+        && isNonEmptyString(data.name, 120)
+        && data.roofHeight is number && data.roofHeight > 0 && data.roofHeight <= 100
+        && (!data.keys().hasAny(['wallThickness']) || (data.wallThickness is number && data.wallThickness >= 0 && data.wallThickness <= 5))
+        && data.status in ['active', 'inactive']
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFloor(data) {
+      return data.keys().hasAll(['id', 'siteId', 'warehouseId', 'buildingId', 'name', 'level', 'elevation', 'height', 'floorType', 'boundary', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'siteId', 'warehouseId', 'buildingId', 'name', 'level', 'elevation', 'height', 'floorType', 'boundary', 'boundaryLocked', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isValidId(data.buildingId)
+        && isNonEmptyString(data.name, 120)
+        && data.level is int && data.level >= -10 && data.level <= 50
+        && data.elevation is number && data.elevation >= -50 && data.elevation <= 200
+        && data.height is number && data.height > 0 && data.height <= 60
+        && data.floorType in ['ground', 'mezzanine', 'upper', 'basement', 'custom']
+        && data.boundary is list && data.boundary.size() >= 3 && data.boundary.size() <= 100
+        && (!data.keys().hasAny(['boundaryLocked']) || data.boundaryLocked is bool)
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLayoutObject(data) {
+      return data.keys().hasAll(['id', 'siteId', 'warehouseId', 'buildingId', 'floorId', 'objectType', 'name', 'x', 'y', 'z', 'length', 'width', 'height', 'rotation', 'geometryType', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'siteId', 'warehouseId', 'buildingId', 'floorId', 'objectType', 'name', 'x', 'y', 'z', 'length', 'width', 'height', 'rotation', 'geometryType', 'polygonPoints', 'status', 'customerId', 'locked', 'visible', 'properties', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isValidId(data.buildingId)
+        && isValidId(data.floorId)
+        && isNonEmptyString(data.objectType, 64)
+        && isNonEmptyString(data.name, 120)
+        && data.x is number && data.y is number && data.z is number
+        && data.length is number && data.length >= 0 && data.length <= 2000
+        && data.width is number && data.width >= 0 && data.width <= 2000
+        && data.height is number && data.height >= 0 && data.height <= 100
+        && data.rotation is number && data.rotation >= -360 && data.rotation <= 360
+        && data.geometryType in ['rectangle', 'polygon', 'circle', 'line', 'path']
+        && (!data.keys().hasAny(['polygonPoints']) || (data.polygonPoints is list && data.polygonPoints.size() <= 100))
+        && data.status in ['available', 'occupied', 'reserved', 'operational', 'blocked', 'restricted']
+        && (!data.keys().hasAny(['customerId']) || isOptionalString(data.customerId, 128))
+        && (!data.keys().hasAny(['locked']) || data.locked is bool)
+        && (!data.keys().hasAny(['visible']) || data.visible is bool)
+        && (!data.keys().hasAny(['properties']) || data.properties is map)
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLayoutVersion(data) {
+      return data.keys().hasAll(['id', 'siteId', 'warehouseId', 'floorId', 'versionNumber', 'label', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'siteId', 'warehouseId', 'floorId', 'versionNumber', 'label', 'status', 'remarks', 'objectCount', 'grossArea', 'netUsableArea', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isValidId(data.floorId)
+        && data.versionNumber is int && data.versionNumber >= 1
+        && isNonEmptyString(data.label, 120)
+        && data.status in ['draft', 'published', 'archived']
+        && (!data.keys().hasAny(['remarks']) || isOptionalString(data.remarks, 500))
+        && (!data.keys().hasAny(['objectCount']) || (data.objectCount is int && data.objectCount >= 0))
+        && (!data.keys().hasAny(['grossArea']) || (data.grossArea is number && data.grossArea >= 0))
+        && (!data.keys().hasAny(['netUsableArea']) || (data.netUsableArea is number && data.netUsableArea >= 0))
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLayoutSimulation(data) {
+      return data.keys().hasAll(['id', 'siteId', 'warehouseId', 'buildingId', 'floorId', 'name', 'status', 'simulatedBoundary', 'simulatedObjects', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'siteId', 'warehouseId', 'buildingId', 'floorId',
+          'name', 'prospectName', 'targetPeriod', 'status', 'notes',
+          'linkedOpportunityId', 'linkedCustomerId',
+          'simulatedBoundary', 'simulatedObjects',
+          'baselineNetUsableArea', 'baselineTotalPP', 'baselineAvailableSqm', 'baselineAvailablePP',
+          'createdBy', 'appliedAt', 'appliedBy',
+          'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isValidId(data.buildingId)
+        && isValidId(data.floorId)
+        && isNonEmptyString(data.name, 120)
+        && (!data.keys().hasAny(['prospectName']) || isOptionalString(data.prospectName, 120))
+        && (!data.keys().hasAny(['targetPeriod']) || isOptionalString(data.targetPeriod, 40))
+        && data.status in ['draft', 'presented', 'ready_to_apply', 'applied', 'archived']
+        && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 1000))
+        && (!data.keys().hasAny(['linkedOpportunityId']) || isOptionalString(data.linkedOpportunityId, 128))
+        && (!data.keys().hasAny(['linkedCustomerId']) || isOptionalString(data.linkedCustomerId, 128))
+        && data.simulatedBoundary is list && data.simulatedBoundary.size() >= 3 && data.simulatedBoundary.size() <= 100
+        && data.simulatedObjects is list && data.simulatedObjects.size() <= 1000
+        && (!data.keys().hasAny(['baselineNetUsableArea']) || (data.baselineNetUsableArea is number && data.baselineNetUsableArea >= 0))
+        && (!data.keys().hasAny(['baselineTotalPP']) || (data.baselineTotalPP is int && data.baselineTotalPP >= 0))
+        && (!data.keys().hasAny(['baselineAvailableSqm']) || (data.baselineAvailableSqm is number && data.baselineAvailableSqm >= 0))
+        && (!data.keys().hasAny(['baselineAvailablePP']) || (data.baselineAvailablePP is int && data.baselineAvailablePP >= 0))
+        && (!data.keys().hasAny(['createdBy']) || isOptionalString(data.createdBy, 120))
+        && (!data.keys().hasAny(['appliedAt']) || isOptionalString(data.appliedAt, 64))
+        && (!data.keys().hasAny(['appliedBy']) || isOptionalString(data.appliedBy, 120))
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'businessType', 'contactName', 'contactEmail', 'picName', 'status', 'notes', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.code) && data.code.size() <= 32
+        && isNonEmptyString(data.name, 120)
+        && (!data.keys().hasAny(['businessType']) || isOptionalString(data.businessType, 80))
+        && (!data.keys().hasAny(['contactName']) || isOptionalString(data.contactName, 120))
+        && (!data.keys().hasAny(['contactEmail']) || isOptionalString(data.contactEmail, 254))
+        && (!data.keys().hasAny(['picName']) || isOptionalString(data.picName, 120))
+        && data.status in ['active', 'prospect', 'inactive']
+        && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 1000))
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAllocation(data) {
+      return data.keys().hasAll(['id', 'customerId', 'projectName', 'siteId', 'warehouseId', 'floorId', 'storageType', 'billingMethod', 'contractRate', 'contractedCapacity', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'customerId', 'projectName', 'siteId', 'warehouseId', 'buildingId', 'floorId', 'zoneName', 'storageType', 'billingMethod', 'contractRate', 'billingPeriod', 'contractedCapacity', 'actualCapacity', 'reservedCapacity', 'effectiveHeight', 'polygonPoints', 'status', 'sourceObjectId', 'fixedBilling', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.customerId)
+        && isNonEmptyString(data.projectName, 120)
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && (!data.keys().hasAny(['buildingId']) || isValidId(data.buildingId))
+        && isValidId(data.floorId)
+        && (!data.keys().hasAny(['zoneName']) || isOptionalString(data.zoneName, 80))
+        && isNonEmptyString(data.storageType, 48)
+        && data.billingMethod in ['PP', 'm2', 'm3', 'fixed', 'combination', 'tiered', 'custom']
+        && data.contractRate is number && data.contractRate >= 0
+        && (!data.keys().hasAny(['billingPeriod']) || data.billingPeriod in ['daily', 'weekly', 'monthly'])
+        && data.contractedCapacity is number && data.contractedCapacity >= 0
+        && (!data.keys().hasAny(['actualCapacity']) || (data.actualCapacity is number && data.actualCapacity >= 0))
+        && (!data.keys().hasAny(['reservedCapacity']) || (data.reservedCapacity is number && data.reservedCapacity >= 0))
+        && (!data.keys().hasAny(['effectiveHeight']) || (data.effectiveHeight is number && data.effectiveHeight >= 0))
+        && (!data.keys().hasAny(['polygonPoints']) || (data.polygonPoints is list && data.polygonPoints.size() <= 100))
+        && data.status in ['proposed', 'reserved', 'active', 'completed']
+        && (!data.keys().hasAny(['sourceObjectId']) || isOptionalString(data.sourceObjectId, 128))
+        && (!data.keys().hasAny(['fixedBilling']) || data.fixedBilling is bool)
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalesOpportunity(data) {
+      return data.keys().hasAll(['id', 'prospectName', 'siteId', 'warehouseId', 'storageType', 'proposedCapacity', 'billingMethod', 'estimatedRate', 'stage', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'prospectName', 'customerId', 'siteId', 'warehouseId', 'storageType', 'proposedCapacity', 'billingMethod', 'estimatedRate', 'estimatedMonthlyRevenue', 'stage', 'salesPic', 'targetStart', 'notes', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.prospectName, 120)
+        && (!data.keys().hasAny(['customerId']) || isOptionalString(data.customerId, 128))
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isNonEmptyString(data.storageType, 48)
+        && data.proposedCapacity is number && data.proposedCapacity >= 0
+        && data.billingMethod in ['PP', 'm2', 'm3', 'fixed', 'combination']
+        && data.estimatedRate is number && data.estimatedRate >= 0
+        && (!data.keys().hasAny(['estimatedMonthlyRevenue']) || (data.estimatedMonthlyRevenue is number && data.estimatedMonthlyRevenue >= 0))
+        && data.stage in ['lead', 'prospecting', 'proposal', 'negotiation', 'reserved', 'won', 'lost']
+        && (!data.keys().hasAny(['salesPic']) || isOptionalString(data.salesPic, 120))
+        && (!data.keys().hasAny(['targetStart']) || isOptionalString(data.targetStart, 32))
+        && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 1000))
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKaizenProject(data) {
+      return data.keys().hasAll(['id', 'code', 'siteId', 'warehouseId', 'title', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'siteId', 'warehouseId', 'title', 'problem', 'improvement', 'capacityImpactPP', 'areaImpactSqm', 'revenueImpactMonthly', 'picName', 'status', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.code) && data.code.size() <= 32
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isNonEmptyString(data.title, 140)
+        && (!data.keys().hasAny(['problem']) || isOptionalString(data.problem, 600))
+        && (!data.keys().hasAny(['improvement']) || isOptionalString(data.improvement, 600))
+        && (!data.keys().hasAny(['capacityImpactPP']) || data.capacityImpactPP is number)
+        && (!data.keys().hasAny(['areaImpactSqm']) || data.areaImpactSqm is number)
+        && (!data.keys().hasAny(['revenueImpactMonthly']) || data.revenueImpactMonthly is number)
+        && (!data.keys().hasAny(['picName']) || isOptionalString(data.picName, 120))
+        && data.status in ['proposed', 'in_progress', 'implemented', 'verified']
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresentation(data) {
+      return data.keys().hasAll(['id', 'title', 'customerId', 'siteId', 'warehouseId', 'floorId', 'approved', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'customerId', 'viewerEmail', 'siteId', 'warehouseId', 'floorId', 'approved', 'ownerId', 'memberIds', 'memberEmails', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 140)
+        && isValidId(data.customerId)
+        && (!data.keys().hasAny(['viewerEmail']) || isOptionalString(data.viewerEmail, 254))
+        && isValidId(data.siteId)
+        && isValidId(data.warehouseId)
+        && isValidId(data.floorId)
+        && data.approved is bool
+        && isValidId(data.ownerId)
+        && (!data.keys().hasAny(['memberIds']) || isValidSiteMemberList(data.memberIds))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'entityType', 'action', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'userName', 'siteId', 'warehouseId', 'floorId', 'entityType', 'action', 'previousSummary', 'newSummary', 'remarks', 'memberEmails', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isNonEmptyString(data.userName, 120)
+        && (!data.keys().hasAny(['siteId']) || isOptionalString(data.siteId, 128))
+        && (!data.keys().hasAny(['warehouseId']) || isOptionalString(data.warehouseId, 128))
+        && (!data.keys().hasAny(['floorId']) || isOptionalString(data.floorId, 128))
+        && isNonEmptyString(data.entityType, 48)
+        && isNonEmptyString(data.action, 48)
+        && (!data.keys().hasAny(['previousSummary']) || isOptionalString(data.previousSummary, 400))
+        && (!data.keys().hasAny(['newSummary']) || isOptionalString(data.newSummary, 400))
+        && (!data.keys().hasAny(['remarks']) || isOptionalString(data.remarks, 400))
+        && (!data.keys().hasAny(['memberEmails']) || isValidEmailList(data.memberEmails))
+        && data.createdAt is timestamp;
+    }
+
+    // Secure single-doc read check with ZERO get()/exists() DB lookups
+    function isResourceReader(data) {
+      return isBootstrappedAdmin()
+        || data.ownerId == request.auth.uid
+        || (data.keys().hasAny(['memberIds']) && request.auth.uid in data.memberIds)
+        || (data.keys().hasAny(['memberEmails']) && isVerified() && authEmailLower() in data.memberEmails);
+    }
+
+    // Secure list query check with ZERO get()/exists() DB lookups and statically provable array-contains/equality predicates (Pillar 8 compliant)
+    function isResourceListReader(data) {
+      return isBootstrappedAdmin()
+        || data.ownerId == request.auth.uid
+        || request.auth.uid in data.memberIds
+        || (isVerified() && authEmailLower() in data.memberEmails);
+    }
+
+    // Used ONLY in update/delete (never in list) to allow authorized active internal team members to collaborate
+    function isTeamCollaborator(data) {
+      return isInternalStaff() && isResourceReader(data);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(userId) && isVerified() && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == userId && incoming().role in ['operational_user', 'customer_viewer'] && incoming().status == 'active')
+          || isBootstrappedAdmin()
+          || isAdmin()
+        );
+      allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == userId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'deletedDocKeys', 'updatedAt']))
+          || isAdmin()
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /workspaceMembers/{memberId} {
+      allow get: if isValidId(memberId) && isVerified() && (
+        resource == null
+        || isAdmin()
+        || existing().email == authEmailLower()
+        || (existing().keys().hasAny(['memberEmails']) && authEmailLower() in existing().memberEmails)
+      );
+      allow list: if isSignedIn() && (
+        isBootstrappedAdmin()
+        || (isVerified() && existing().email == authEmailLower())
+        || (isVerified() && authEmailLower() in existing().memberEmails)
+      );
+      allow create: if isValidId(memberId) && isVerified() && isValidWorkspaceMember(incoming())
+        && incoming().id == memberId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(memberId) && isVerified() && isValidWorkspaceMember(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'assignedSiteIds', 'assignedCustomerId', 'status', 'memberEmails', 'updatedAt']);
+      allow delete: if isValidId(memberId) && isVerified() && isAdmin();
+    }
+
+    match /sites/{siteId} {
+      allow get: if isValidId(siteId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(siteId) && isVerified() && isValidSite(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(siteId) && isVerified() && isValidSite(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'region', 'address', 'picName', 'picEmail', 'status', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'region', 'address', 'picName', 'picEmail', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(siteId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /warehouses/{warehouseId} {
+      allow get: if isValidId(warehouseId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(warehouseId) && isVerified() && isValidWarehouse(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(warehouseId) && isVerified() && isValidWarehouse(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().siteId == existing().siteId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'picName', 'status', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'picName', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(warehouseId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /buildings/{buildingId} {
+      allow get: if isValidId(buildingId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(buildingId) && isVerified() && isValidBuilding(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/warehouses/$(incoming().warehouseId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(buildingId) && isVerified() && isValidBuilding(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().warehouseId == existing().warehouseId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'roofHeight', 'wallThickness', 'status', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'roofHeight', 'wallThickness', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(buildingId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /floors/{floorId} {
+      allow get: if isValidId(floorId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(floorId) && isVerified() && isValidFloor(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/buildings/$(incoming().buildingId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(floorId) && isVerified() && isValidFloor(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().buildingId == existing().buildingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'elevation', 'height', 'floorType', 'boundary', 'boundaryLocked', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'elevation', 'height', 'floorType', 'boundary', 'boundaryLocked', 'updatedAt']))
+        );
+      allow delete: if isValidId(floorId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /layoutObjects/{objectId} {
+      allow get: if isValidId(objectId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(objectId) && isVerified() && isValidLayoutObject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/floors/$(incoming().floorId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(objectId) && isVerified() && isValidLayoutObject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().floorId == existing().floorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'x', 'y', 'z', 'length', 'width', 'height', 'rotation', 'geometryType', 'polygonPoints', 'status', 'customerId', 'locked', 'visible', 'properties', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'x', 'y', 'z', 'length', 'width', 'height', 'rotation', 'geometryType', 'polygonPoints', 'status', 'customerId', 'locked', 'visible', 'properties', 'updatedAt']))
+        );
+      allow delete: if isValidId(objectId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /layoutVersions/{versionId} {
+      allow get: if isValidId(versionId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(versionId) && isVerified() && isValidLayoutVersion(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/floors/$(incoming().floorId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(versionId) && isVerified() && isValidLayoutVersion(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().status == 'draft' && (existing().ownerId == request.auth.uid || isTeamCollaborator(existing())) && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'status', 'remarks', 'objectCount', 'grossArea', 'netUsableArea', 'updatedAt']))
+        );
+      allow delete: if isValidId(versionId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /layoutSimulations/{simulationId} {
+      allow get: if isValidId(simulationId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(simulationId) && isVerified() && isValidLayoutSimulation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/floors/$(incoming().floorId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(simulationId) && isVerified() && isValidLayoutSimulation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().siteId == existing().siteId
+        && incoming().warehouseId == existing().warehouseId
+        && incoming().buildingId == existing().buildingId
+        && incoming().floorId == existing().floorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status != 'applied'
+            && (existing().ownerId == request.auth.uid || isTeamCollaborator(existing()))
+            && (!incoming().diff(existing()).affectedKeys().hasAny(['memberEmails'])
+              || !existing().keys().hasAny(['memberEmails'])
+              || incoming().memberEmails.hasAll(existing().memberEmails))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'prospectName', 'targetPeriod', 'status', 'notes',
+              'linkedOpportunityId', 'linkedCustomerId',
+              'simulatedBoundary', 'simulatedObjects',
+              'baselineNetUsableArea', 'baselineTotalPP', 'baselineAvailableSqm', 'baselineAvailablePP',
+              'createdBy', 'appliedAt', 'appliedBy',
+              'memberIds', 'memberEmails', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(simulationId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(customerId) && isVerified() && isValidCustomer(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(customerId) && isVerified() && isValidCustomer(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'businessType', 'contactName', 'contactEmail', 'picName', 'status', 'notes', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'businessType', 'contactName', 'contactEmail', 'picName', 'status', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(customerId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /allocations/{allocationId} {
+      allow get: if isValidId(allocationId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(allocationId) && isVerified() && isValidAllocation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(allocationId) && isVerified() && isValidAllocation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().status != 'completed' && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['projectName', 'zoneName', 'storageType', 'billingMethod', 'contractRate', 'billingPeriod', 'contractedCapacity', 'actualCapacity', 'reservedCapacity', 'effectiveHeight', 'polygonPoints', 'status', 'sourceObjectId', 'fixedBilling', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (existing().status != 'completed' && isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['projectName', 'zoneName', 'storageType', 'billingMethod', 'contractRate', 'billingPeriod', 'contractedCapacity', 'actualCapacity', 'reservedCapacity', 'effectiveHeight', 'polygonPoints', 'status', 'sourceObjectId', 'fixedBilling', 'updatedAt']))
+        );
+      allow delete: if isValidId(allocationId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /salesOpportunities/{opportunityId} {
+      allow get: if isValidId(opportunityId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(opportunityId) && isVerified() && isValidSalesOpportunity(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/warehouses/$(incoming().warehouseId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(opportunityId) && isVerified() && isValidSalesOpportunity(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (!(existing().stage in ['won', 'lost']) && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['prospectName', 'customerId', 'storageType', 'proposedCapacity', 'billingMethod', 'estimatedRate', 'estimatedMonthlyRevenue', 'stage', 'salesPic', 'targetStart', 'notes', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (!(existing().stage in ['won', 'lost']) && isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['prospectName', 'customerId', 'storageType', 'proposedCapacity', 'billingMethod', 'estimatedRate', 'estimatedMonthlyRevenue', 'stage', 'salesPic', 'targetStart', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(opportunityId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /kaizenProjects/{kaizenId} {
+      allow get: if isValidId(kaizenId) && isVerified() && (resource == null || isResourceReader(existing()) || isInternalStaff());
+      allow list: if isSignedIn() && isResourceListReader(existing());
+      allow create: if isValidId(kaizenId) && isVerified() && isValidKaizenProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/warehouses/$(incoming().warehouseId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(kaizenId) && isVerified() && isValidKaizenProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().status != 'verified' && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'problem', 'improvement', 'capacityImpactPP', 'areaImpactSqm', 'revenueImpactMonthly', 'picName', 'status', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (existing().status != 'verified' && isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'problem', 'improvement', 'capacityImpactPP', 'areaImpactSqm', 'revenueImpactMonthly', 'picName', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(kaizenId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /presentations/{presentationId} {
+      allow get: if isValidId(presentationId) && isVerified() && (
+        resource == null
+        || isResourceReader(existing())
+        || isInternalStaff()
+        || (existing().approved == true && existing().viewerEmail == authEmailLower())
+      );
+      allow list: if isSignedIn() && (
+        isResourceListReader(existing())
+        || (existing().approved == true && isVerified() && existing().viewerEmail == authEmailLower())
+      );
+      allow create: if isValidId(presentationId) && isVerified() && isValidPresentation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && (isBootstrappedAdmin() || isInternalStaff());
+      allow update: if isValidId(presentationId) && isVerified() && isValidPresentation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'viewerEmail', 'approved', 'memberIds', 'memberEmails', 'updatedAt']))
+          || (isTeamCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'viewerEmail', 'approved', 'updatedAt']))
+        );
+      allow delete: if isValidId(presentationId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid || isTeamCollaborator(existing()));
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (
+        resource == null
+        || existing().userId == request.auth.uid
+        || isAdmin()
+        || (existing().keys().hasAny(['memberEmails']) && isVerified() && authEmailLower() in existing().memberEmails)
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid
+        || isBootstrappedAdmin()
+        || (isVerified() && authEmailLower() in existing().memberEmails)
+      );
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

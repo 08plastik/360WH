@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#ffffff" />
+  <rect x="16" y="16" width="480" height="480" rx="80" fill="none" stroke="#e2e8f0" stroke-width="10" />
+  <!-- Crisp NX monogram styled after user's lime-green NX emblem -->
+  <g fill="#84bd00">
+    <!-- Left N -->
+    <polygon points="48,342 48,170 104,170 168,266 168,170 220,170 220,342 164,342 100,246 100,342" />
+    <!-- Center-right X block with dynamic white horizontal bars -->
+    <polygon points="220,170 350,170 384,218 418,170 468,170 408,256 468,342 414,342 380,292 346,342 220,342" />
+  </g>
+  <!-- Horizontal speed-chevron cutouts inside NX bridge -->
+  <g fill="#ffffff">
+    <polygon points="222,182 288,182 296,193 222,193" />
+    <polygon points="222,206 306,206 314,217 222,217" />
+    <polygon points="222,230 324,230 332,241 222,241" />
+    <polygon points="222,251 340,251 348,262 222,262" />
+    <polygon points="222,272 324,272 316,283 222,283" />
+    <polygon points="222,296 306,296 298,307 222,307" />
+    <polygon points="222,320 288,320 280,331 222,331" />
+  </g>
+</svg>
